@@ -33,4 +33,5 @@ target_link_libraries(kwin_liquidglass
         KDecoration3::KDecoration
 )
 
-install(TARGETS kwin_liquidglass DESTINATION ${KDE_INSTALL_QTPLUGINDIR}/org.kde.kdecoration3)
+set_target_properties(kwin_liquidglass PROPERTIES OUTPUT_NAME "org.aeroos.liquidglass" PREFIX "")
+install(TARGETS kwin_liquidglass DESTINATION /usr/lib/x86_64-linux-gnu/qt6/plugins/org.kde.kdecoration3)

@@ -7,7 +7,7 @@ ISO_DIR="$WORK_DIR/iso"
 STAMPS_DIR="/var/cache/aeroos-debootstrap/stamps"
 APT_CACHE="/var/cache/aeroos-apt"
 DEBS_DIR="/workspace/dist/debs"
-OUT_ISO="/workspace/dist/AeroOS-2.5-Win7-LiquidGlass-amd64.iso"
+OUT_ISO="/workspace/dist/AeroOS-3.0-LiquidGlass-amd64.iso"
 
 cleanup() {
     set +e
@@ -81,7 +81,7 @@ eatmydata apt-get install -y --no-install-recommends \
     linux-image-amd64 live-boot systemd-sysv \
     network-manager network-manager-gnome pipewire wireplumber pulseaudio-utils pavucontrol-qt \
     xserver-xorg-core xserver-xorg-input-libinput xserver-xorg-video-all xinit \
-    lightdm kwin-x11 picom wmctrl xdotool x11-xserver-utils procps \
+    lightdm kwin-x11 kwin-style-breeze qt-style-kvantum-themes picom wmctrl xdotool x11-xserver-utils procps \
     qt6-svg-plugins libqt6svg6 python3-pyqt6.qtsvg papirus-icon-theme hicolor-icon-theme \
     pcmanfm-qt qterminal featherpad firefox-esr vlc galculator lximage-qt \
     xarchiver unzip p7zip-full lxqt-policykit xdg-utils xdg-user-dirs \
@@ -113,6 +113,32 @@ autologin-user=live
 autologin-user-timeout=0
 user-session=aeroos
 LDM
+
+# Kvantum SVG & unified dark config
+if [ -f /usr/share/Kvantum/KvMojave/KvMojave.svg ] && [ ! -f /usr/share/Kvantum/AeroLiquidGlass/AeroLiquidGlass.svg ]; then
+    cp /usr/share/Kvantum/KvMojave/KvMojave.svg /usr/share/Kvantum/AeroLiquidGlass/AeroLiquidGlass.svg
+fi
+echo "QT_STYLE_OVERRIDE=kvantum" >> /etc/environment
+
+# KWin Liquid Glass default config + QTerminal dark glass config
+mkdir -p /etc/skel/.config/qterminal.org /home/live/.config/qterminal.org
+cat > /etc/skel/.config/kwinrc <<'KWIN'
+[org.kde.kdecoration2]
+library=org.aeroos.liquidglass
+
+[Plugins]
+blurEnabled=true
+KWIN
+cat > /etc/skel/.config/qterminal.org/qterminal.ini <<'QTERM'
+[General]
+ApplicationTransparency=15
+Borderless=false
+colorScheme=BreezeModified
+fontFamily=DejaVu Sans Mono
+fontSize=11
+QTERM
+cp -r /etc/skel/.config/* /home/live/.config/
+chown -R live:live /home/live/.config
 
 # OS Branding
 cat > /etc/os-release <<'OSR'

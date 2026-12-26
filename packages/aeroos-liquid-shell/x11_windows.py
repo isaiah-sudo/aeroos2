@@ -26,5 +26,13 @@ def activate_window(wid: str) -> None:
     subprocess.Popen(["wmctrl", "-ia", wid], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+def close_window(wid: str) -> None:
+    subprocess.Popen(["wmctrl", "-ic", wid], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def maximize_window(wid: str) -> None:
+    subprocess.Popen(["wmctrl", "-ir", wid, "-b", "toggle,maximized_vert,maximized_horz"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def show_desktop() -> None:
     subprocess.Popen(["wmctrl", "-k", "on"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

@@ -35,6 +35,7 @@ bool LiquidGlassDecoration::init()
     const auto *w = window();
     connect(w, &KDecoration3::DecoratedWindow::activeChanged, this, [this]() { update(); });
     connect(w, &KDecoration3::DecoratedWindow::captionChanged, this, [this]() { update(); });
+    connect(w, &KDecoration3::DecoratedWindow::iconChanged, this, [this]() { update(); });
     connect(w, &KDecoration3::DecoratedWindow::maximizedChanged, this, [this]() {
         updateBorders();
         updateBlurRegion();
@@ -42,6 +43,7 @@ bool LiquidGlassDecoration::init()
         update();
     });
     connect(w, &KDecoration3::DecoratedWindow::widthChanged, this, [this]() {
+        updateBorders();
         updateBlurRegion();
         updateButtonsGeometry();
     });
@@ -119,6 +121,7 @@ void LiquidGlassDecoration::updateBorders()
     const int side = maximized ? 0 : 1;
     const int bottom = maximized ? 0 : 1;
     setBorders(QMargins(side, top, side, bottom));
+    setTitleBar(QRectF(side, 0, qMax(0.0, size().width() - 2 * side), static_cast<qreal>(top)));
 }
 
 void LiquidGlassDecoration::updateButtonsGeometry()
@@ -193,6 +196,12 @@ void LiquidGlassDecoration::paint(QPainter *painter, const QRectF &repaintRegion
         painter->drawPath(framePath.translated(0.5, 0.5));
     }
 
+    // App icon on left of titlebar
+    const QIcon appIcon = window()->icon();
+    if (!appIcon.isNull()) {
+        appIcon.paint(painter, QRect(12, 9, 20, 20));
+    }
+
     // Title text
     const QString caption = window()->caption();
     QFont font = settings()->font();
@@ -200,12 +209,13 @@ void LiquidGlassDecoration::paint(QPainter *painter, const QRectF &repaintRegion
     font.setWeight(active ? QFont::DemiBold : QFont::Medium);
     painter->setFont(font);
 
-    QColor textColor = m_config.darkMode ? QColor(245, 248, 255, active ? 240 : 155)
+    QColor textColor = m_config.darkMode ? QColor(245, 248, 255, active ? 245 : 165)
                                          : QColor(18, 24, 38, active ? 235 : 145);
     painter->setPen(textColor);
 
-    const qreal rightOccupied = m_rightButtons ? m_rightButtons->geometry().width() + 24.0 : 96.0;
-    const QRectF titleRect(18.0, 0.0, qMax(40.0, fullRect.width() - rightOccupied - 24.0), 38.0);
+    const qreal leftStart = appIcon.isNull() ? 16.0 : 40.0;
+    const qreal rightOccupied = m_rightButtons ? m_rightButtons->geometry().width() + 24.0 : 110.0;
+    const QRectF titleRect(leftStart, 0.0, qMax(40.0, fullRect.width() - rightOccupied - leftStart), 38.0);
     const QString elided = painter->fontMetrics().elidedText(caption, Qt::ElideRight, qRound(titleRect.width()));
     painter->drawText(titleRect, Qt::AlignVCenter | Qt::AlignLeft, elided);
 

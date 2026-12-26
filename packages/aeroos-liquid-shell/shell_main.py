@@ -30,7 +30,8 @@ from desktop_apps import scan_applications
 from glass_config import PRESETS, load_config, save_config
 from glass_renderer import enable_x11_blur, paint_liquid_glass_rect
 from icon_helper import get_icon, init_icon_theme
-from x11_windows import activate_window, list_open_windows, show_desktop
+from tray_flyouts import CalendarClockFlyout, NetworkFlyout, VolumeFlyout
+from x11_windows import activate_window, close_window, list_open_windows, maximize_window, show_desktop
 
 
 PINNED_BAR = [
@@ -373,7 +374,7 @@ class Win7StartMenu(QWidget):
 
 
 class Win7Superbar(QWidget):
-    """Windows 7 Liquid Glass Superbar with Start Orb, Live Window Pills & Show Desktop Sliver."""
+    """Windows 7/10 Unified Liquid Glass Superbar: Combined Pinned/Running, Right-Click Pin/Close, & Tray Flyouts."""
 
     def __init__(self, shell):
         super().__init__()
@@ -399,49 +400,40 @@ class Win7Superbar(QWidget):
         self.btn_start.clicked.connect(self.shell.toggle_start_menu)
         root.addWidget(self.btn_start)
 
-        # Pinned Apps
-        for name, icon_name, cmd in PINNED_BAR:
-            b = QPushButton()
-            b.setToolTip(name)
-            b.setIcon(get_icon(icon_name))
-            b.setIconSize(QSize(28, 28))
-            b.setFixedSize(44, 40)
-            b.setStyleSheet(
-                "QPushButton { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; }"
-                "QPushButton:hover { background: rgba(255,255,255,0.25); border-color: rgba(165,225,255,0.75); }"
-            )
-            b.clicked.connect(lambda _=False, c=cmd: launch_cmd(c))
-            root.addWidget(b)
-
-        # Live Running Windows Container
-        self.running_box = QHBoxLayout()
-        self.running_box.setSpacing(5)
-        root.addLayout(self.running_box)
+        # Unified Pinned + Running Apps Container
+        self.apps_box = QHBoxLayout()
+        self.apps_box.setSpacing(5)
+        root.addLayout(self.apps_box)
         root.addStretch(1)
 
-        # System Tray: Network, Volume, Clock
-        for tip, ic, cmd in [
-            ("Network", "network-wireless", ["nm-connection-editor"]),
-            ("Volume Mixer", "audio-volume-high", ["pavucontrol-qt"]),
-        ]:
-            tb = QPushButton()
-            tb.setToolTip(tip)
-            tb.setIcon(get_icon(ic))
-            tb.setIconSize(QSize(18, 18))
-            tb.setFixedSize(28, 32)
-            tb.setStyleSheet("QPushButton { background: transparent; border: none; border-radius: 6px; } QPushButton:hover { background: rgba(255,255,255,0.18); }")
-            tb.clicked.connect(lambda _=False, c=cmd: launch_cmd(c))
-            root.addWidget(tb)
+        # System Tray: Network, Volume, Clock (opens anchored Liquid Glass Flyouts!)
+        btn_net = QPushButton()
+        btn_net.setToolTip("Network & Internet")
+        btn_net.setIcon(get_icon("network-wired"))
+        btn_net.setIconSize(QSize(18, 18))
+        btn_net.setFixedSize(30, 34)
+        btn_net.setStyleSheet("QPushButton { background: transparent; border: none; border-radius: 6px; } QPushButton:hover { background: rgba(255,255,255,0.18); }")
+        btn_net.clicked.connect(self.shell.net_flyout.refresh_and_show)
+        root.addWidget(btn_net)
 
-        self.lbl_clock = QLabel("12:00 PM\n12/26/2026")
-        self.lbl_clock.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.lbl_clock.setStyleSheet("color: #ffffff; font-size: 11px; font-weight: 600; padding: 0 8px; background: transparent;")
-        root.addWidget(self.lbl_clock)
+        btn_vol = QPushButton()
+        btn_vol.setToolTip("Speakers / Volume")
+        btn_vol.setIcon(get_icon("audio-volume-high"))
+        btn_vol.setIconSize(QSize(18, 18))
+        btn_vol.setFixedSize(30, 34)
+        btn_vol.setStyleSheet(btn_net.styleSheet())
+        btn_vol.clicked.connect(self.shell.vol_flyout.refresh_and_show)
+        root.addWidget(btn_vol)
+
+        self.btn_clock = QPushButton("12:00 PM\n12/26/2026")
+        self.btn_clock.setStyleSheet("QPushButton { color: #ffffff; font-size: 11px; font-weight: 600; padding: 2px 8px; background: transparent; border: none; border-radius: 6px; } QPushButton:hover { background: rgba(255,255,255,0.16); }")
+        self.btn_clock.clicked.connect(self.shell.cal_flyout.show_above_tray)
+        root.addWidget(self.btn_clock)
 
         # Classic Windows 7 Show Desktop Sliver
         btn_peek = QPushButton()
         btn_peek.setToolTip("Show Desktop")
-        btn_peek.setFixedSize(14, 48)
+        btn_peek.setFixedSize(12, 48)
         btn_peek.setStyleSheet("QPushButton { background: rgba(255,255,255,0.14); border-left: 1px solid rgba(255,255,255,0.35); border-radius: 0px; } QPushButton:hover { background: rgba(255,255,255,0.32); }")
         btn_peek.clicked.connect(show_desktop)
         root.addWidget(btn_peek)
@@ -454,26 +446,93 @@ class Win7Superbar(QWidget):
         enable_x11_blur(int(self.winId()))
         self.update()
 
+    def _pinned_list(self) -> list[dict]:
+        pinned = self.shell.cfg.get("pinnedApps")
+        if isinstance(pinned, list) and pinned:
+            return pinned
+        return [
+            {"name": "Firefox", "icon": "firefox-esr", "cmd": ["firefox-esr"], "match": "firefox"},
+            {"name": "Computer", "icon": "system-file-manager", "cmd": ["pcmanfm-qt"], "match": "pcmanfm"},
+            {"name": "Aero Store", "icon": "system-software-install", "cmd": ["aeroos-store"], "match": "aero_store"},
+            {"name": "Terminal", "icon": "utilities-terminal", "cmd": ["qterminal"], "match": "qterminal"},
+            {"name": "VLC Player", "icon": "vlc", "cmd": ["vlc"], "match": "vlc"},
+            {"name": "Control Panel", "icon": "preferences-system", "cmd": ["aeroos-settings"], "match": "settings_studio"},
+        ]
+
+    def _show_item_menu(self, pos, app_info: dict, wid: str | None, is_pinned: bool):
+        menu = QMenu(self)
+        menu.setStyleSheet(
+            "QMenu { background: rgba(15,23,42,0.94); color: #f8fafc; border: 1px solid rgba(255,255,255,0.25); border-radius: 10px; padding: 6px; }"
+            "QMenu::item { padding: 7px 18px; border-radius: 6px; }"
+            "QMenu::item:selected { background: rgba(59,130,246,0.55); }"
+        )
+        menu.addAction(f"Open {app_info['name']}", lambda: launch_cmd(app_info["cmd"]))
+        if is_pinned:
+            menu.addAction("Unpin from taskbar", lambda: self.shell.unpin_app(app_info["name"]))
+        else:
+            menu.addAction("Pin to taskbar", lambda: self.shell.pin_app(app_info))
+        if wid:
+            menu.addSeparator()
+            menu.addAction("Maximize", lambda: maximize_window(wid))
+            menu.addAction("✕  Close window", lambda: close_window(wid))
+        menu.exec(pos)
+
     def refresh_windows_and_clock(self):
         now = datetime.now()
-        self.lbl_clock.setText(now.strftime("%I:%M %p\n%m/%d/%Y").lstrip("0"))
+        self.btn_clock.setText(now.strftime("%I:%M %p\n%m/%d/%Y").lstrip("0"))
 
-        while self.running_box.count():
-            it = self.running_box.takeAt(0)
+        while self.apps_box.count():
+            it = self.apps_box.takeAt(0)
             if it.widget():
                 it.widget().deleteLater()
 
-        for w in list_open_windows()[:6]:
-            b = QPushButton(w["title"][:18])
+        open_wins = list_open_windows()
+        matched_wids = set()
+
+        # 1. Pinned apps (illuminated if running, clean icon if idle)
+        for app in self._pinned_list():
+            match_key = app.get("match", app["name"]).lower()
+            w = next((win for win in open_wins if match_key in win["class"] or match_key in win["title"].lower()), None)
+            if w:
+                matched_wids.add(w["id"])
+            b = QPushButton()
+            b.setToolTip(w["title"] if w else app["name"])
+            b.setIcon(get_icon(app["icon"]))
+            b.setIconSize(QSize(26, 26))
+            b.setFixedSize(46, 40)
+            if w:
+                b.setStyleSheet(
+                    "QPushButton { background: rgba(59,130,246,0.34); border: 1px solid rgba(165,225,255,0.65); border-bottom: 3px solid #38bdf8; border-radius: 8px; }"
+                    "QPushButton:hover { background: rgba(59,130,246,0.52); }"
+                )
+                b.clicked.connect(lambda _=False, wid=w["id"]: activate_window(wid))
+            else:
+                b.setStyleSheet(
+                    "QPushButton { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; }"
+                    "QPushButton:hover { background: rgba(255,255,255,0.22); border-color: rgba(165,225,255,0.65); }"
+                )
+                b.clicked.connect(lambda _=False, c=app["cmd"]: launch_cmd(c))
+            b.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            b.customContextMenuRequested.connect(lambda pt, btn=b, a=app, wid=(w["id"] if w else None): self._show_item_menu(btn.mapToGlobal(pt), a, wid, True))
+            self.apps_box.addWidget(b)
+
+        # 2. Unpinned running windows
+        for w in open_wins:
+            if w["id"] in matched_wids:
+                continue
+            app_info = {"name": w["title"][:20], "icon": w["class"], "cmd": [w["class"]], "match": w["class"]}
+            b = QPushButton(w["title"][:16])
             b.setIcon(get_icon(w["class"]))
             b.setIconSize(QSize(18, 18))
             b.setFixedHeight(38)
             b.setStyleSheet(
-                "QPushButton { background: rgba(59,130,246,0.28); border: 1px solid rgba(165,225,255,0.48); border-radius: 8px; color: #ffffff; padding: 0 10px; font-size: 11px; font-weight: 600; }"
+                "QPushButton { background: rgba(59,130,246,0.28); border: 1px solid rgba(165,225,255,0.55); border-bottom: 3px solid #38bdf8; border-radius: 8px; color: #ffffff; padding: 0 10px; font-size: 11px; font-weight: 600; }"
                 "QPushButton:hover { background: rgba(59,130,246,0.48); }"
             )
             b.clicked.connect(lambda _=False, wid=w["id"]: activate_window(wid))
-            self.running_box.addWidget(b)
+            b.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            b.customContextMenuRequested.connect(lambda pt, btn=b, a=app_info, wid=w["id"]: self._show_item_menu(btn.mapToGlobal(pt), a, wid, False))
+            self.apps_box.addWidget(b)
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -484,6 +543,9 @@ class Win7Superbar(QWidget):
 class AeroShell:
     def __init__(self):
         self.cfg = load_config()
+        self.net_flyout = NetworkFlyout(self)
+        self.vol_flyout = VolumeFlyout(self)
+        self.cal_flyout = CalendarClockFlyout(self)
         self.desktop = DesktopWindow(self)
         self.superbar = Win7Superbar(self)
         self.start_menu = Win7StartMenu(self)
@@ -498,6 +560,20 @@ class AeroShell:
 
     def _tick(self):
         self.desktop.refresh_telemetry()
+        self.superbar.refresh_windows_and_clock()
+
+    def pin_app(self, app_info: dict):
+        pinned = list(self.superbar._pinned_list())
+        if not any(a["name"] == app_info["name"] for a in pinned):
+            pinned.append(app_info)
+        self.cfg["pinnedApps"] = pinned
+        save_config(self.cfg)
+        self.superbar.refresh_windows_and_clock()
+
+    def unpin_app(self, name: str):
+        pinned = [a for a in self.superbar._pinned_list() if a["name"] != name]
+        self.cfg["pinnedApps"] = pinned
+        save_config(self.cfg)
         self.superbar.refresh_windows_and_clock()
 
     def reload(self):

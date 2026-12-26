@@ -12,7 +12,9 @@ LiquidGlassButton::LiquidGlassButton(KDecoration3::DecorationButtonType type,
                                      QObject *parent)
     : KDecoration3::DecorationButton(type, decoration, parent)
 {
-    setGeometry(QRectF(0, 0, 24, 24));
+    setGeometry(QRectF(0, 0, 28, 26));
+    connect(this, &KDecoration3::DecorationButton::hoveredChanged, this, [this]() { update(); });
+    connect(this, &KDecoration3::DecorationButton::pressedChanged, this, [this]() { update(); });
 }
 
 void LiquidGlassButton::paint(QPainter *painter, const QRectF &repaintRegion)

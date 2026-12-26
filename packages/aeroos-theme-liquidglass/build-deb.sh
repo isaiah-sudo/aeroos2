@@ -171,36 +171,84 @@ link.visited.color=#a78bfa
 progress.indicator.text.color=#ffffff
 EOF
 
-# GTK 3 & GTK 4 Liquid Glass CSS
+# GTK 3 & GTK 4 Liquid Glass CSS (complete dark standardization)
 cat > "$PKG_DIR/usr/share/themes/AeroLiquidGlass/gtk-3.0/gtk.css" <<'EOF'
-window, .background {
-    background-color: rgba(15, 23, 42, 0.84);
-    color: #f8fafc;
+window, dialog, .background, box, stack, paned, scrolledwindow, viewport {
+    background-color: #0f172a;
+    color: #f1f5f9;
 }
-headerbar, .titlebar {
-    background: linear-gradient(180deg, rgba(35, 52, 86, 0.82), rgba(20, 30, 52, 0.78));
+treeview, list, row, .view {
+    background-color: #131d33;
+    color: #f1f5f9;
+}
+treeview:selected, list row:selected, .view:selected {
+    background-color: #2563eb;
+    color: #ffffff;
+}
+headerbar, .titlebar, menubar, toolbar {
+    background: linear-gradient(180deg, #1e2d4a, #141e33);
     border-bottom: 1px solid rgba(255, 255, 255, 0.14);
     color: #f8fafc;
+}
+menu, .menu, popover {
+    background-color: #141e33;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #f8fafc;
+}
+menuitem:hover {
+    background-color: #2563eb;
+    color: #ffffff;
 }
 button {
     background-color: rgba(255, 255, 255, 0.10);
     border: 1px solid rgba(255, 255, 255, 0.18);
-    border-radius: 10px;
+    border-radius: 8px;
     color: #f8fafc;
     padding: 6px 12px;
 }
 button:hover {
-    background-color: rgba(59, 130, 246, 0.35);
-    border-color: rgba(147, 197, 253, 0.55);
+    background-color: rgba(59, 130, 246, 0.40);
+    border-color: rgba(147, 197, 253, 0.65);
 }
-entry {
-    background-color: rgba(15, 23, 42, 0.65);
+entry, combobox, spinbutton {
+    background-color: #17233b;
     border: 1px solid rgba(255, 255, 255, 0.18);
-    border-radius: 10px;
+    border-radius: 8px;
     color: #f8fafc;
+}
+notebook tab {
+    background-color: #131d33;
+    color: #cbd5e1;
+    padding: 6px 12px;
+}
+notebook tab:checked {
+    background-color: #1e2d4a;
+    color: #ffffff;
+    border-bottom: 2px solid #38bdf8;
 }
 EOF
 cp "$PKG_DIR/usr/share/themes/AeroLiquidGlass/gtk-3.0/gtk.css" "$PKG_DIR/usr/share/themes/AeroLiquidGlass/gtk-4.0/gtk.css"
+
+mkdir -p "$PKG_DIR/etc/gtk-3.0" "$PKG_DIR/etc/gtk-4.0" "$PKG_DIR/etc/xdg/Kvantum" "$PKG_DIR/etc/firefox-esr"
+cat > "$PKG_DIR/etc/gtk-3.0/settings.ini" <<'EOF'
+[Settings]
+gtk-theme-name=AeroLiquidGlass
+gtk-icon-theme-name=Papirus-Dark
+gtk-font-name=Inter 10
+gtk-application-prefer-dark-theme=1
+EOF
+cp "$PKG_DIR/etc/gtk-3.0/settings.ini" "$PKG_DIR/etc/gtk-4.0/settings.ini"
+
+cat > "$PKG_DIR/etc/xdg/Kvantum/kvantum.kvconfig" <<'EOF'
+[General]
+theme=AeroLiquidGlass
+EOF
+
+cat > "$PKG_DIR/etc/firefox-esr/aeroos.js" <<'EOF'
+pref("ui.systemUsesDarkTheme", 1);
+pref("browser.startup.homepage", "about:home");
+pref("browser.shell.checkDefaultBrowser", false);
+EOF
 
 cat > "$PKG_DIR/DEBIAN/control" <<'EOF'
 Package: aeroos-theme-liquidglass
