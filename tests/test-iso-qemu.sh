@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ISO="/workspace/dist/AeroOS-2.0-LiquidGlass-amd64.iso"
+ISO="/workspace/dist/AeroOS-2.5-Win7-LiquidGlass-amd64.iso"
 if [ ! -f "$ISO" ]; then
     echo "ISO not found at $ISO"
     exit 1

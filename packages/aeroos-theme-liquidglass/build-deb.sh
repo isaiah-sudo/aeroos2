@@ -21,7 +21,38 @@ mkdir -p "$PKG_DIR/usr/share/wallpapers/aeroos" \
 
 cp "$ASSETS_DIR/wallpapers/"*.jpg "$PKG_DIR/usr/share/wallpapers/aeroos/"
 cp "$ASSETS_DIR/icons/aeroos-emblem.png" "$PKG_DIR/usr/share/icons/hicolor/256x256/apps/aeroos.png"
-cp "$ASSETS_DIR/plymouth/logo.png" "$PKG_DIR/usr/share/plymouth/themes/aeroos-glass/logo.png"
+cp "$ASSETS_DIR/plymouth/"*.png "$PKG_DIR/usr/share/plymouth/themes/aeroos-glass/"
+mkdir -p "$PKG_DIR/usr/share/grub/themes/aeroos-glass"
+cp "$ASSETS_DIR/grub/grub-bg.png" "$PKG_DIR/usr/share/grub/themes/aeroos-glass/grub-bg.png"
+
+cat > "$PKG_DIR/usr/share/grub/themes/aeroos-glass/theme.txt" <<'EOF'
+title-text: ""
+desktop-image: "grub-bg.png"
+desktop-color: "#060a16"
+terminal-font: "Unifont Regular 16"
+
++ boot_menu {
+    left = 25%
+    top = 38%
+    width = 50%
+    height = 38%
+    item_font = "Unifont Regular 16"
+    item_color = "#cbd5e1"
+    selected_item_color = "#ffffff"
+    item_height = 40
+    item_padding = 10
+    item_spacing = 8
+}
+
++ label {
+    top = 24%
+    left = 0
+    width = 100%
+    align = "center"
+    text = "AeroOS 2.5 — Windows 7 Liquid Glass Edition"
+    color = "#e0f2fe"
+}
+EOF
 
 # Plymouth boot splash theme
 cat > "$PKG_DIR/usr/share/plymouth/themes/aeroos-glass/aeroos-glass.plymouth" <<'EOF'
@@ -36,17 +67,32 @@ ScriptFile=/usr/share/plymouth/themes/aeroos-glass/aeroos-glass.script
 EOF
 
 cat > "$PKG_DIR/usr/share/plymouth/themes/aeroos-glass/aeroos-glass.script" <<'EOF'
-Window.SetBackgroundTopColor(0.04, 0.06, 0.12);
-Window.SetBackgroundBottomColor(0.08, 0.13, 0.24);
+bg_img = Image("bg.png");
+bg_sprite = Sprite(bg_img.Scale(Window.GetWidth(), Window.GetHeight()));
+bg_sprite.SetZ(-10);
 
-logo.image = Image("logo.png");
-logo.sprite = Sprite(logo.image);
-logo.sprite.SetX(Window.GetWidth() / 2 - logo.image.GetWidth() / 2);
-logo.sprite.SetY(Window.GetHeight() / 2 - logo.image.GetHeight() / 2 - 30);
+for (i = 0; i < 24; i++) {
+    idx = i < 10 ? "0" + i : "" + i;
+    logo_frames[i] = Image("logo_" + idx + ".png");
+}
+for (i = 0; i < 36; i++) {
+    idx = i < 10 ? "0" + i : "" + i;
+    spin_frames[i] = Image("spinner_" + idx + ".png");
+}
 
-progress = 0;
+logo_sprite = Sprite(logo_frames[0]);
+logo_sprite.SetX(Window.GetWidth() / 2 - 110);
+logo_sprite.SetY(Window.GetHeight() / 2 - 150);
+
+spin_sprite = Sprite(spin_frames[0]);
+spin_sprite.SetX(Window.GetWidth() / 2 - 36);
+spin_sprite.SetY(Window.GetHeight() / 2 + 85);
+
+tick = 0;
 fun refresh_callback() {
-    progress++;
+    tick++;
+    logo_sprite.SetImage(logo_frames[Math.Int(tick / 2) % 24]);
+    spin_sprite.SetImage(spin_frames[tick % 36]);
 }
 Plymouth.SetRefreshFunction(refresh_callback);
 EOF

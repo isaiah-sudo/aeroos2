@@ -37,6 +37,9 @@ export QT_STYLE_OVERRIDE=kvantum
 export XDG_CURRENT_DESKTOP=AeroOS
 export XDG_SESSION_TYPE=x11
 
+xdg-user-dirs-update || true
+/usr/bin/lxqt-policykit-agent &
+
 # If OOBE is pending on an installed system, run First-Boot Setup before desktop
 if [ -f /var/lib/aeroos/oobe-pending ] && [ "$(id -u)" -ne 0 ]; then
     kwin_x11 --replace &
@@ -75,7 +78,7 @@ Version: 2.0.0
 Section: x11
 Priority: optional
 Architecture: all
-Depends: python3, python3-pyqt6, python3-xlib, python3-psutil, python3-pil, kwin-x11, kwin-decoration-liquidglass, aeroos-theme-liquidglass
+Depends: python3, python3-pyqt6, python3-pyqt6.qtsvg, qt6-svg-plugins, python3-xlib, python3-psutil, python3-pil, wmctrl, picom, lxqt-policykit, xdg-user-dirs, kwin-x11, kwin-decoration-liquidglass, aeroos-theme-liquidglass
 Maintainer: AeroOS Project <dev@aeroos.org>
 Description: AeroOS 2 Liquid Glass Desktop Shell & Customization Studio
  Provides the Windows-style Liquid Glass Taskbar, Start Menu, Control Center,

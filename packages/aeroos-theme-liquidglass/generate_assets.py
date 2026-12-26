@@ -10,9 +10,11 @@ OUT_DIR = sys.argv[1] if len(sys.argv) > 1 else "/tmp/aeroos-assets"
 WALL_DIR = os.path.join(OUT_DIR, "wallpapers")
 ICON_DIR = os.path.join(OUT_DIR, "icons")
 PLYMOUTH_DIR = os.path.join(OUT_DIR, "plymouth")
+GRUB_DIR = os.path.join(OUT_DIR, "grub")
 os.makedirs(WALL_DIR, exist_ok=True)
 os.makedirs(ICON_DIR, exist_ok=True)
 os.makedirs(PLYMOUTH_DIR, exist_ok=True)
+os.makedirs(GRUB_DIR, exist_ok=True)
 
 
 def make_mesh_wallpaper(filename, base_rgb, blobs, size=(3840, 2160)):
@@ -119,3 +121,44 @@ def make_emblem(size=256):
 
 
 make_emblem(256)
+
+
+def make_plymouth_animations():
+    """Generate 50-FPS animated Plymouth boot splash sprites + GRUB2 background."""
+    # 1. Fullscreen deep obsidian-aurora backdrop
+    make_mesh_wallpaper("../plymouth/bg.png", (6, 10, 22), [
+        (0.50, 0.45, 0.35, 0.35, (25, 85, 200), 0.55),
+        (0.35, 0.55, 0.30, 0.30, (95, 45, 195), 0.35),
+        (0.65, 0.52, 0.28, 0.28, (16, 165, 195), 0.35),
+    ], size=(1920, 1080))
+    Image.open(os.path.join(PLYMOUTH_DIR, "bg.png")).save(os.path.join(GRUB_DIR, "grub-bg.png"), "PNG")
+
+    # 2. 24-frame pulsing Liquid Glass emblem
+    base_logo = Image.open(os.path.join(ICON_DIR, "aeroos-emblem.png")).convert("RGBA").resize((156, 156), Image.Resampling.LANCZOS)
+    for i in range(24):
+        phase = 0.5 + 0.5 * math.sin(2.0 * math.pi * i / 24.0)
+        frame = Image.new("RGBA", (220, 220), (0, 0, 0, 0))
+        glow = Image.new("RGBA", (220, 220), (0, 0, 0, 0))
+        gd = ImageDraw.Draw(glow)
+        alpha = int(55 + 115 * phase)
+        gd.ellipse([24, 24, 196, 196], fill=(56, 189, 248, alpha))
+        glow = glow.filter(ImageFilter.GaussianBlur(radius=18))
+        frame.alpha_composite(glow)
+        frame.alpha_composite(base_logo, (32, 32))
+        frame.save(os.path.join(PLYMOUTH_DIR, f"logo_{i:02d}.png"), "PNG")
+
+    # 3. 36-frame orbiting comet ring spinner
+    for i in range(36):
+        sp = Image.new("RGBA", (72, 72), (0, 0, 0, 0))
+        sd = ImageDraw.Draw(sp)
+        start_deg = i * 10
+        for seg in range(18):
+            a = start_deg - seg * 12
+            alpha = max(0, int(255 * (1.0 - seg / 18.0)))
+            col = (140, 225, 255, alpha) if seg > 3 else (255, 255, 255, alpha)
+            sd.arc([8, 8, 64, 64], start=a, end=a + 14, fill=col, width=5)
+        sp.save(os.path.join(PLYMOUTH_DIR, f"spinner_{i:02d}.png"), "PNG")
+    print("Generated 24-frame Plymouth logo + 36-frame comet spinner + GRUB background")
+
+
+make_plymouth_animations()

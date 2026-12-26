@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AeroOS 2 Liquid Glass Desktop Shell: Desktop, Taskbar, Start Menu & Control Center."""
+"""AeroOS 2.5 — Windows 7 + iOS Liquid Glass Desktop Shell."""
 import os
 import signal
 import subprocess
@@ -8,8 +8,8 @@ from datetime import datetime
 from pathlib import Path
 
 import psutil
-from PyQt6.QtCore import QPoint, QRect, QRectF, QSize, Qt, QTimer
-from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPixmap
+from PyQt6.QtCore import QPoint, QRectF, QSize, Qt, QTimer
+from PyQt6.QtGui import QColor, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
     QFrame,
@@ -17,26 +17,41 @@ from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMenu,
     QPushButton,
+    QScrollArea,
     QSlider,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
+from desktop_apps import scan_applications
 from glass_config import PRESETS, load_config, save_config
 from glass_renderer import enable_x11_blur, paint_liquid_glass_rect
+from icon_helper import get_icon, init_icon_theme
+from x11_windows import activate_window, list_open_windows, show_desktop
 
 
-PINNED_APPS = [
-    ("Files", "system-file-manager", ["pcmanfm-qt"]),
-    ("Terminal", "utilities-terminal", ["qterminal"]),
-    ("Aero Browser", "web-browser", ["aeroos-browser"]),
+PINNED_BAR = [
+    ("Firefox", "firefox-esr", ["firefox-esr"]),
+    ("Computer", "system-file-manager", ["pcmanfm-qt"]),
     ("Aero Store", "system-software-install", ["aeroos-store"]),
-    ("Glass Studio", "preferences-desktop-theme", ["aeroos-settings"]),
-    ("Task Manager", "utilities-system-monitor", ["aeroos-monitor"]),
-    ("Notes", "accessories-text-editor", ["featherpad"]),
-    ("Install AeroOS", "drive-harddisk", ["aeroos-installer"]),
+    ("Terminal", "utilities-terminal", ["qterminal"]),
+    ("VLC Player", "vlc", ["vlc"]),
+    ("Control Panel", "preferences-system", ["aeroos-settings"]),
+]
+
+START_LEFT_APPS = [
+    ("Mozilla Firefox", "Browse the web", "firefox-esr", ["firefox-esr"]),
+    ("File Explorer", "Browse files & Computer", "system-file-manager", ["pcmanfm-qt"]),
+    ("Aero Store (APT)", "Install 60,000+ Debian apps", "system-software-install", ["aeroos-store"]),
+    ("VLC Media Player", "Play videos & music", "vlc", ["vlc"]),
+    ("Command Terminal", "Debian bash & apt CLI", "utilities-terminal", ["qterminal"]),
+    ("Notepad", "Quick text & code editor", "accessories-text-editor", ["featherpad"]),
+    ("Calculator", "Standard & scientific math", "accessories-calculator", ["galculator"]),
+    ("Photo Viewer", "View images & screenshots", "image-x-generic", ["lximage-qt"]),
+    ("Install AeroOS", "Install OS to hard drive", "drive-harddisk", ["aeroos-installer"]),
 ]
 
 
@@ -48,9 +63,7 @@ def launch_cmd(cmd: list[str]) -> None:
 
 
 class GlassCard(QWidget):
-    """Reusable Liquid Glass container widget."""
-
-    def __init__(self, cfg_getter, radius=None, opacity=None, parent=None):
+    def __init__(self, cfg_getter, radius=18, opacity=None, parent=None):
         super().__init__(parent)
         self._cfg_getter = cfg_getter
         self._radius = radius
@@ -72,7 +85,7 @@ class GlassCard(QWidget):
 
 
 class DesktopWindow(QWidget):
-    """Fullscreen desktop wallpaper + Liquid Glass spatial widgets & desktop icons."""
+    """Windows 7 Desktop: Wallpaper, Crisp Icons, Right-Click Menu & Glass Gadgets."""
 
     def __init__(self, shell):
         super().__init__()
@@ -86,83 +99,97 @@ class DesktopWindow(QWidget):
         self._pixmap = QPixmap()
         self._last_wall = ""
 
-        self.layout_root = QHBoxLayout(self)
-        self.layout_root.setContentsMargins(36, 36, 36, 96)
+        root = QHBoxLayout(self)
+        root.setContentsMargins(28, 28, 28, 72)
 
-        # Left column: clean Windows-style desktop icons
+        # Left column: Windows 7 Desktop Icons
         left_col = QVBoxLayout()
-        left_col.setSpacing(14)
+        left_col.setSpacing(12)
         desktop_items = [
-            ("Install AeroOS 2", "drive-harddisk", ["aeroos-installer"]),
-            ("Glass Studio", "preferences-desktop-theme", ["aeroos-settings"]),
+            ("Computer", "computer", ["pcmanfm-qt"]),
+            ("Mozilla\nFirefox", "firefox-esr", ["firefox-esr"]),
             ("Aero Store", "system-software-install", ["aeroos-store"]),
-            ("Files", "system-file-manager", ["pcmanfm-qt"]),
-            ("Terminal", "utilities-terminal", ["qterminal"]),
+            ("Control\nPanel", "preferences-system", ["aeroos-settings"]),
+            ("Install\nAeroOS 2", "drive-harddisk", ["aeroos-installer"]),
         ]
         for label, icon_name, cmd in desktop_items:
             btn = QToolButton()
             btn.setText(label)
             btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-            btn.setIcon(QIcon.fromTheme(icon_name))
-            btn.setIconSize(QSize(42, 42))
-            btn.setFixedSize(102, 90)
+            btn.setIcon(get_icon(icon_name))
+            btn.setIconSize(QSize(46, 46))
+            btn.setFixedSize(96, 94)
             btn.setStyleSheet(
                 """
                 QToolButton {
-                    background: rgba(255,255,255,0.06);
-                    border: 1px solid rgba(255,255,255,0.14);
-                    border-radius: 16px;
-                    color: #f8fafc;
+                    background: rgba(255,255,255,0.03);
+                    border: 1px solid transparent;
+                    border-radius: 10px;
+                    color: #ffffff;
                     font-size: 11px;
                     font-weight: 600;
-                    padding: 8px 4px;
+                    padding: 6px 2px;
                 }
                 QToolButton:hover {
-                    background: rgba(255,255,255,0.18);
-                    border-color: rgba(165,225,255,0.60);
+                    background: rgba(147,197,253,0.22);
+                    border: 1px solid rgba(255,255,255,0.45);
                 }
                 """
             )
             btn.clicked.connect(lambda _=False, c=cmd: launch_cmd(c))
             left_col.addWidget(btn)
         left_col.addStretch()
-        self.layout_root.addLayout(left_col)
-        self.layout_root.addStretch()
+        root.addLayout(left_col)
+        root.addStretch()
 
-        # Right column: iOS-inspired Liquid Glass Spatial Widgets
+        # Right column: Windows 7 Liquid Glass Gadgets
         self.widget_col = QVBoxLayout()
-        self.widget_col.setSpacing(16)
+        self.widget_col.setSpacing(14)
 
-        self.clock_card = GlassCard(lambda: self.shell.cfg, radius=24, opacity=0.45)
-        self.clock_card.setFixedSize(270, 128)
+        self.clock_card = GlassCard(lambda: self.shell.cfg, radius=20, opacity=0.45)
+        self.clock_card.setFixedSize(260, 118)
         cl = QVBoxLayout(self.clock_card)
-        cl.setContentsMargins(20, 16, 20, 16)
+        cl.setContentsMargins(18, 14, 18, 14)
         self.lbl_big_time = QLabel("12:00")
-        self.lbl_big_time.setStyleSheet("color: #ffffff; font-size: 42px; font-weight: 700; background: transparent;")
-        self.lbl_big_date = QLabel("Friday, Dec 25")
-        self.lbl_big_date.setStyleSheet("color: rgba(235,245,255,0.85); font-size: 14px; font-weight: 500; background: transparent;")
+        self.lbl_big_time.setStyleSheet("color: #ffffff; font-size: 38px; font-weight: 700; background: transparent;")
+        self.lbl_big_date = QLabel("Saturday, Dec 26")
+        self.lbl_big_date.setStyleSheet("color: rgba(235,245,255,0.88); font-size: 13px; font-weight: 500; background: transparent;")
         cl.addWidget(self.lbl_big_time)
         cl.addWidget(self.lbl_big_date)
         self.widget_col.addWidget(self.clock_card)
 
-        self.sys_card = GlassCard(lambda: self.shell.cfg, radius=24, opacity=0.48)
-        self.sys_card.setFixedSize(270, 118)
+        self.sys_card = GlassCard(lambda: self.shell.cfg, radius=20, opacity=0.48)
+        self.sys_card.setFixedSize(260, 108)
         sl = QVBoxLayout(self.sys_card)
-        sl.setContentsMargins(20, 16, 20, 16)
-        title = QLabel("SYSTEM TELEMETRY")
-        title.setStyleSheet("color: rgba(165,225,255,0.9); font-size: 11px; font-weight: 700; letter-spacing: 1px; background: transparent;")
+        sl.setContentsMargins(18, 14, 18, 14)
+        title = QLabel("SYSTEM METER")
+        title.setStyleSheet("color: #7dd3fc; font-size: 11px; font-weight: 700; letter-spacing: 1px; background: transparent;")
         self.lbl_cpu = QLabel("CPU: 4%   •   RAM: 1.2 GB")
-        self.lbl_cpu.setStyleSheet("color: #f8fafc; font-size: 14px; font-weight: 600; background: transparent;")
-        self.lbl_glass = QLabel("Glass: Crystal Aurora")
-        self.lbl_glass.setStyleSheet("color: rgba(226,232,240,0.8); font-size: 12px; background: transparent;")
+        self.lbl_cpu.setStyleSheet("color: #f8fafc; font-size: 13px; font-weight: 600; background: transparent;")
+        self.lbl_glass = QLabel("Theme: Crystal Aurora")
+        self.lbl_glass.setStyleSheet("color: rgba(226,232,240,0.82); font-size: 12px; background: transparent;")
         sl.addWidget(title)
         sl.addWidget(self.lbl_cpu)
         sl.addWidget(self.lbl_glass)
         self.widget_col.addWidget(self.sys_card)
         self.widget_col.addStretch()
 
-        self.layout_root.addLayout(self.widget_col)
+        root.addLayout(self.widget_col)
         self.apply_config()
+
+    def contextMenuEvent(self, event):
+        menu = QMenu(self)
+        menu.setStyleSheet(
+            "QMenu { background: rgba(15,23,42,0.92); color: #f8fafc; border: 1px solid rgba(255,255,255,0.25); border-radius: 10px; padding: 6px; }"
+            "QMenu::item { padding: 7px 18px; border-radius: 6px; }"
+            "QMenu::item:selected { background: rgba(59,130,246,0.55); }"
+        )
+        menu.addAction("Refresh Desktop", self.apply_config)
+        menu.addAction("New Folder on Desktop", lambda: (Path.home() / "Desktop" / "New Folder").mkdir(parents=True, exist_ok=True))
+        menu.addAction("Open Terminal Here", lambda: launch_cmd(["qterminal"]))
+        menu.addSeparator()
+        menu.addAction("Personalize (Liquid Glass)", lambda: launch_cmd(["aeroos-settings"]))
+        menu.exec(event.globalPos())
 
     def apply_config(self):
         geo = QApplication.primaryScreen().geometry()
@@ -178,17 +205,16 @@ class DesktopWindow(QWidget):
         show_w = bool(self.shell.cfg.get("showWidgets", True))
         self.clock_card.setVisible(show_w)
         self.sys_card.setVisible(show_w)
-        self.lbl_glass.setText(f"Glass: {self.shell.cfg.get('preset', 'Custom')}")
+        self.lbl_glass.setText(f"Theme: {self.shell.cfg.get('preset', 'Custom')}")
         self.update()
 
     def refresh_telemetry(self):
         now = datetime.now()
-        self.lbl_big_time.setText(now.strftime("%H:%M"))
+        self.lbl_big_time.setText(now.strftime("%I:%M %p").lstrip("0"))
         self.lbl_big_date.setText(now.strftime("%A, %b %d"))
         cpu = psutil.cpu_percent(interval=None)
         mem = psutil.virtual_memory()
-        used_gb = mem.used / (1024 ** 3)
-        self.lbl_cpu.setText(f"CPU: {cpu:.0f}%   •   RAM: {used_gb:.1f} GB")
+        self.lbl_cpu.setText(f"CPU: {cpu:.0f}%   •   RAM: {mem.used / (1024**3):.1f} GB")
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -198,8 +224,8 @@ class DesktopWindow(QWidget):
             p.fillRect(self.rect(), QColor(14, 22, 44))
 
 
-class StartMenuPopup(QWidget):
-    """Floating Liquid Glass Start Menu."""
+class Win7StartMenu(QWidget):
+    """Authentic Two-Column Windows 7 Liquid Glass Start Menu."""
 
     def __init__(self, shell):
         super().__init__()
@@ -210,183 +236,131 @@ class StartMenuPopup(QWidget):
             | Qt.WindowType.Popup
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedSize(560, 520)
+        self.setFixedSize(490, 560)
+        self.showing_all = False
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(24, 24, 24, 20)
-        root.setSpacing(16)
+        outer = QHBoxLayout(self)
+        outer.setContentsMargins(12, 12, 12, 12)
+        outer.setSpacing(10)
+
+        # LEFT PANE: Frosted Pearl App List + All Programs + Search
+        left_frame = QFrame()
+        left_frame.setStyleSheet("QFrame { background: rgba(245,250,255,0.88); border-radius: 12px; }")
+        left = QVBoxLayout(left_frame)
+        left.setContentsMargins(10, 10, 10, 10)
+        left.setSpacing(4)
+
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setStyleSheet("background: transparent;")
+        self.list_container = QWidget()
+        self.list_layout = QVBoxLayout(self.list_container)
+        self.list_layout.setContentsMargins(0, 0, 0, 0)
+        self.list_layout.setSpacing(3)
+        self.scroll.setWidget(self.list_container)
+        left.addWidget(self.scroll, 1)
+
+        self.btn_all = QPushButton("▸  All Programs")
+        self.btn_all.setStyleSheet(
+            "QPushButton { text-align: left; padding: 7px 10px; background: rgba(15,23,42,0.06); border-radius: 8px; color: #0f172a; font-weight: 700; font-size: 12px; }"
+            "QPushButton:hover { background: rgba(59,130,246,0.20); }"
+        )
+        self.btn_all.clicked.connect(self._toggle_all_programs)
+        left.addWidget(self.btn_all)
 
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search apps, settings, and files...")
+        self.search.setPlaceholderText("Search programs and files...")
         self.search.setStyleSheet(
-            """
-            QLineEdit {
-                background: rgba(255,255,255,0.12);
-                border: 1px solid rgba(255,255,255,0.25);
-                border-radius: 16px;
-                color: #ffffff;
-                padding: 10px 16px;
-                font-size: 14px;
-            }
-            """
+            "QLineEdit { background: #ffffff; border: 1px solid #94a3b8; border-radius: 8px; color: #0f172a; padding: 7px 10px; font-size: 12px; }"
         )
-        self.search.textChanged.connect(self._filter_apps)
-        root.addWidget(self.search)
+        self.search.textChanged.connect(self._populate_left)
+        left.addWidget(self.search)
 
-        hdr = QLabel("Pinned")
-        hdr.setStyleSheet("color: #f8fafc; font-size: 14px; font-weight: 700; background: transparent;")
-        root.addWidget(hdr)
+        # RIGHT PANE: Deep Smoked Glass Places & Power
+        right = QVBoxLayout()
+        right.setContentsMargins(4, 6, 4, 4)
+        right.setSpacing(4)
 
-        self.grid_widget = QWidget()
-        self.grid = QGridLayout(self.grid_widget)
-        self.grid.setSpacing(12)
-        self.app_buttons = []
-        for idx, (name, icon_name, cmd) in enumerate(PINNED_APPS):
-            b = QToolButton()
-            b.setText(name)
-            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
-            b.setIcon(QIcon.fromTheme(icon_name))
-            b.setIconSize(QSize(36, 36))
-            b.setFixedSize(116, 86)
+        user = os.environ.get("USER", "AeroUser")
+        u_btn = QPushButton(f"  {user}")
+        u_btn.setIcon(get_icon("user-info"))
+        u_btn.setIconSize(QSize(32, 32))
+        u_btn.setStyleSheet("QPushButton { text-align: left; color: #ffffff; font-size: 14px; font-weight: 700; padding: 8px; background: rgba(255,255,255,0.10); border-radius: 10px; border: 1px solid rgba(255,255,255,0.22); }")
+        right.addWidget(u_btn)
+
+        places = [
+            ("Documents", "folder-documents", ["pcmanfm-qt", str(Path.home() / "Documents")]),
+            ("Pictures", "folder-pictures", ["pcmanfm-qt", str(Path.home() / "Pictures")]),
+            ("Music", "folder-music", ["pcmanfm-qt", str(Path.home() / "Music")]),
+            ("Downloads", "folder-downloads", ["pcmanfm-qt", str(Path.home() / "Downloads")]),
+            ("Computer", "computer", ["pcmanfm-qt"]),
+            ("Control Panel", "preferences-system", ["aeroos-settings"]),
+            ("Aero Store (APT)", "system-software-install", ["aeroos-store"]),
+            ("Task Manager", "utilities-system-monitor", ["aeroos-monitor"]),
+        ]
+        for label, icon_name, cmd in places:
+            b = QPushButton(f"  {label}")
+            b.setIcon(get_icon(icon_name))
+            b.setIconSize(QSize(20, 20))
             b.setStyleSheet(
-                """
-                QToolButton {
-                    background: rgba(255,255,255,0.08);
-                    border: 1px solid rgba(255,255,255,0.16);
-                    border-radius: 16px;
-                    color: #f8fafc;
-                    font-size: 12px;
-                    font-weight: 600;
-                    padding: 8px 4px;
-                }
-                QToolButton:hover {
-                    background: rgba(59,130,246,0.38);
-                    border-color: rgba(165,225,255,0.70);
-                }
-                """
+                "QPushButton { text-align: left; padding: 7px 10px; color: #f1f5f9; font-size: 12px; font-weight: 600; background: transparent; border-radius: 8px; }"
+                "QPushButton:hover { background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.22); }"
             )
             b.clicked.connect(lambda _=False, c=cmd: (self.hide(), launch_cmd(c)))
-            self.app_buttons.append((name.lower(), b))
-            self.grid.addWidget(b, idx // 4, idx % 4)
-        root.addWidget(self.grid_widget)
-        root.addStretch()
+            right.addWidget(b)
 
-        # Footer: User pill + Power actions
-        footer = QHBoxLayout()
-        user = os.environ.get("USER", "AeroUser")
-        u_lbl = QLabel(f"●  {user}")
-        u_lbl.setStyleSheet("color: #e2e8f0; font-size: 13px; font-weight: 600; background: transparent;")
-        footer.addWidget(u_lbl)
-        footer.addStretch()
+        right.addStretch()
 
-        for text, cmd in [("Settings", ["aeroos-settings"]), ("Restart", ["systemctl", "reboot"]), ("Shut Down", ["systemctl", "poweroff"])]:
-            pb = QPushButton(text)
-            pb.setStyleSheet(
-                """
-                QPushButton {
-                    background: rgba(255,255,255,0.10);
-                    border: 1px solid rgba(255,255,255,0.20);
-                    border-radius: 10px;
-                    color: #f8fafc;
-                    padding: 6px 12px;
-                    font-size: 12px;
-                }
-                QPushButton:hover { background: rgba(255,255,255,0.22); }
-                """
-            )
-            pb.clicked.connect(lambda _=False, c=cmd: (self.hide(), launch_cmd(c)))
-            footer.addWidget(pb)
-        root.addLayout(footer)
-
-    def _filter_apps(self, text: str):
-        q = text.strip().lower()
-        for name, btn in self.app_buttons:
-            btn.setVisible(not q or q in name)
-
-    def showEvent(self, event):
-        enable_x11_blur(int(self.winId()))
-        super().showEvent(event)
-
-    def paintEvent(self, event):
-        p = QPainter(self)
-        screen = QApplication.primaryScreen().geometry()
-        paint_liquid_glass_rect(
-            p,
-            QRectF(self.rect()).adjusted(1, 1, -1, -1),
-            self.shell.cfg,
-            screen_geo=screen,
-            global_pos=self.pos(),
-            radius=24,
+        # Windows 7 Shut down button
+        pwr_row = QHBoxLayout()
+        btn_shut = QPushButton("Shut down")
+        btn_shut.setStyleSheet(
+            "QPushButton { background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.32); border-radius: 8px; color: #ffffff; padding: 7px 14px; font-weight: 700; font-size: 12px; }"
+            "QPushButton:hover { background: rgba(239,68,68,0.65); }"
         )
+        btn_shut.clicked.connect(lambda: launch_cmd(["systemctl", "poweroff"]))
+        btn_reb = QPushButton("↻")
+        btn_reb.setToolTip("Restart")
+        btn_reb.setFixedWidth(34)
+        btn_reb.setStyleSheet(btn_shut.styleSheet())
+        btn_reb.clicked.connect(lambda: launch_cmd(["systemctl", "reboot"]))
+        pwr_row.addWidget(btn_shut, 1)
+        pwr_row.addWidget(btn_reb)
+        right.addLayout(pwr_row)
 
+        outer.addWidget(left_frame, 3)
+        outer.addLayout(right, 2)
+        self._populate_left("")
 
-class ControlCenterPopup(QWidget):
-    """iOS + Windows 11 Liquid Glass Control Center."""
+    def _toggle_all_programs(self):
+        self.showing_all = not self.showing_all
+        self.btn_all.setText("◂  Back" if self.showing_all else "▸  All Programs")
+        self._populate_left(self.search.text())
 
-    def __init__(self, shell):
-        super().__init__()
-        self.shell = shell
-        self.setWindowFlags(
-            Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.WindowStaysOnTopHint
-            | Qt.WindowType.Popup
-        )
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedSize(360, 340)
+    def _populate_left(self, query: str):
+        while self.list_layout.count():
+            item = self.list_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(20, 20, 20, 20)
-        root.setSpacing(14)
+        q = query.strip().lower()
+        if q or self.showing_all:
+            items = [(a["name"], a["comment"], a["icon"], a["cmd"]) for a in scan_applications() if not q or q in a["name"].lower() or q in a["comment"].lower()]
+        else:
+            items = START_LEFT_APPS
 
-        title = QLabel("Control Center")
-        title.setStyleSheet("color: #ffffff; font-size: 15px; font-weight: 700; background: transparent;")
-        root.addWidget(title)
-
-        grid = QGridLayout()
-        grid.setSpacing(10)
-        tiles = [
-            ("Wi-Fi\nConnected", True, None),
-            ("Bluetooth\nOn", True, None),
-            ("Dark Glass\nToggle", False, self.shell.toggle_dark_mode),
-            ("Next Preset\nLiquid Glass", False, self.shell.cycle_preset),
-        ]
-        for idx, (label, active, cb) in enumerate(tiles):
-            b = QPushButton(label)
-            b.setFixedHeight(68)
-            bg = "rgba(59,130,246,0.48)" if active else "rgba(255,255,255,0.12)"
+        for name, _sub, icon_name, cmd in items[:30]:
+            b = QPushButton(f"  {name}")
+            b.setIcon(get_icon(icon_name))
+            b.setIconSize(QSize(28, 28))
             b.setStyleSheet(
-                f"""
-                QPushButton {{
-                    background: {bg};
-                    border: 1px solid rgba(255,255,255,0.24);
-                    border-radius: 16px;
-                    color: #ffffff;
-                    font-size: 12px;
-                    font-weight: 600;
-                }}
-                QPushButton:hover {{ background: rgba(59,130,246,0.65); }}
-                """
+                "QPushButton { text-align: left; padding: 6px 8px; color: #0f172a; font-size: 12px; font-weight: 600; background: transparent; border-radius: 8px; }"
+                "QPushButton:hover { background: rgba(59,130,246,0.22); }"
             )
-            if cb:
-                b.clicked.connect(cb)
-            grid.addWidget(b, idx // 2, idx % 2)
-        root.addLayout(grid)
-
-        for lbl_txt in ["Volume", "Glass Opacity"]:
-            row = QHBoxLayout()
-            l = QLabel(lbl_txt)
-            l.setFixedWidth(95)
-            l.setStyleSheet("color: #e2e8f0; font-size: 12px; font-weight: 600; background: transparent;")
-            s = QSlider(Qt.Orientation.Horizontal)
-            s.setRange(20, 90)
-            s.setValue(int(self.shell.cfg.get("glassOpacity", 0.56) * 100) if lbl_txt == "Glass Opacity" else 75)
-            if lbl_txt == "Glass Opacity":
-                s.valueChanged.connect(lambda v: self.shell.update_cfg({"glassOpacity": v / 100.0}))
-            row.addWidget(l)
-            row.addWidget(s)
-            root.addLayout(row)
-
-        root.addStretch()
+            b.clicked.connect(lambda _=False, c=cmd: (self.hide(), launch_cmd(c)))
+            self.list_layout.addWidget(b)
+        self.list_layout.addStretch()
 
     def showEvent(self, event):
         enable_x11_blur(int(self.winId()))
@@ -395,18 +369,11 @@ class ControlCenterPopup(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         screen = QApplication.primaryScreen().geometry()
-        paint_liquid_glass_rect(
-            p,
-            QRectF(self.rect()).adjusted(1, 1, -1, -1),
-            self.shell.cfg,
-            screen_geo=screen,
-            global_pos=self.pos(),
-            radius=24,
-        )
+        paint_liquid_glass_rect(p, QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), self.shell.cfg, screen_geo=screen, global_pos=self.pos(), radius=16, opacity_override=0.76)
 
 
-class LiquidTaskbar(QWidget):
-    """Windows 11 + iOS Liquid Glass Taskbar."""
+class Win7Superbar(QWidget):
+    """Windows 7 Liquid Glass Superbar with Start Orb, Live Window Pills & Show Desktop Sliver."""
 
     def __init__(self, shell):
         super().__init__()
@@ -419,126 +386,110 @@ class LiquidTaskbar(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_X11NetWmWindowTypeDock, True)
 
-        self.root = QHBoxLayout(self)
-        self.root.setContentsMargins(14, 6, 14, 6)
-        self.root.setSpacing(8)
+        root = QHBoxLayout(self)
+        root.setContentsMargins(10, 4, 0, 4)
+        root.setSpacing(6)
 
-        self.left_spacer = QWidget()
-        self.left_spacer.setStyleSheet("background: transparent;")
-
-        # Start button
-        self.btn_start = QPushButton("❖")
-        self.btn_start.setFixedSize(42, 42)
-        self.btn_start.setStyleSheet(
-            """
-            QPushButton {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #38bdf8, stop:1 #6366f1);
-                border: 1px solid rgba(255,255,255,0.45);
-                border-radius: 14px;
-                color: #ffffff;
-                font-size: 20px;
-                font-weight: 700;
-            }
-            QPushButton:hover { border-color: #ffffff; }
-            """
-        )
+        # Iconic Windows 7 Start Orb
+        self.btn_start = QPushButton()
+        self.btn_start.setIcon(get_icon("aero-start-orb"))
+        self.btn_start.setIconSize(QSize(42, 42))
+        self.btn_start.setFixedSize(44, 44)
+        self.btn_start.setStyleSheet("QPushButton { background: transparent; border: none; border-radius: 22px; } QPushButton:hover { background: rgba(255,255,255,0.18); }")
         self.btn_start.clicked.connect(self.shell.toggle_start_menu)
+        root.addWidget(self.btn_start)
 
-        # Pinned app buttons
-        self.pinned_box = QHBoxLayout()
-        self.pinned_box.setSpacing(6)
-        for name, icon_name, cmd in PINNED_APPS[:6]:
+        # Pinned Apps
+        for name, icon_name, cmd in PINNED_BAR:
             b = QPushButton()
             b.setToolTip(name)
-            b.setIcon(QIcon.fromTheme(icon_name))
-            b.setIconSize(QSize(24, 24))
-            b.setFixedSize(42, 42)
+            b.setIcon(get_icon(icon_name))
+            b.setIconSize(QSize(28, 28))
+            b.setFixedSize(44, 40)
             b.setStyleSheet(
-                """
-                QPushButton {
-                    background: rgba(255,255,255,0.08);
-                    border: 1px solid rgba(255,255,255,0.14);
-                    border-radius: 12px;
-                }
-                QPushButton:hover {
-                    background: rgba(255,255,255,0.22);
-                    border-color: rgba(165,225,255,0.65);
-                }
-                """
+                "QPushButton { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 8px; }"
+                "QPushButton:hover { background: rgba(255,255,255,0.25); border-color: rgba(165,225,255,0.75); }"
             )
             b.clicked.connect(lambda _=False, c=cmd: launch_cmd(c))
-            self.pinned_box.addWidget(b)
+            root.addWidget(b)
 
-        # System Tray + Clock
-        self.btn_tray = QPushButton("Wi-Fi  •  Vol  •  12:00")
-        self.btn_tray.setFixedHeight(40)
-        self.btn_tray.setStyleSheet(
-            """
-            QPushButton {
-                background: rgba(255,255,255,0.10);
-                border: 1px solid rgba(255,255,255,0.20);
-                border-radius: 14px;
-                color: #f8fafc;
-                padding: 0 14px;
-                font-size: 12px;
-                font-weight: 600;
-            }
-            QPushButton:hover { background: rgba(255,255,255,0.20); }
-            """
-        )
-        self.btn_tray.clicked.connect(self.shell.toggle_control_center)
+        # Live Running Windows Container
+        self.running_box = QHBoxLayout()
+        self.running_box.setSpacing(5)
+        root.addLayout(self.running_box)
+        root.addStretch(1)
 
-        self.root.addWidget(self.left_spacer, 1)
-        self.root.addWidget(self.btn_start)
-        self.root.addLayout(self.pinned_box)
-        self.root.addStretch(1)
-        self.root.addWidget(self.btn_tray)
+        # System Tray: Network, Volume, Clock
+        for tip, ic, cmd in [
+            ("Network", "network-wireless", ["nm-connection-editor"]),
+            ("Volume Mixer", "audio-volume-high", ["pavucontrol-qt"]),
+        ]:
+            tb = QPushButton()
+            tb.setToolTip(tip)
+            tb.setIcon(get_icon(ic))
+            tb.setIconSize(QSize(18, 18))
+            tb.setFixedSize(28, 32)
+            tb.setStyleSheet("QPushButton { background: transparent; border: none; border-radius: 6px; } QPushButton:hover { background: rgba(255,255,255,0.18); }")
+            tb.clicked.connect(lambda _=False, c=cmd: launch_cmd(c))
+            root.addWidget(tb)
+
+        self.lbl_clock = QLabel("12:00 PM\n12/26/2026")
+        self.lbl_clock.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_clock.setStyleSheet("color: #ffffff; font-size: 11px; font-weight: 600; padding: 0 8px; background: transparent;")
+        root.addWidget(self.lbl_clock)
+
+        # Classic Windows 7 Show Desktop Sliver
+        btn_peek = QPushButton()
+        btn_peek.setToolTip("Show Desktop")
+        btn_peek.setFixedSize(14, 48)
+        btn_peek.setStyleSheet("QPushButton { background: rgba(255,255,255,0.14); border-left: 1px solid rgba(255,255,255,0.35); border-radius: 0px; } QPushButton:hover { background: rgba(255,255,255,0.32); }")
+        btn_peek.clicked.connect(show_desktop)
+        root.addWidget(btn_peek)
 
         self.apply_config()
 
     def apply_config(self):
         geo = QApplication.primaryScreen().geometry()
-        floating = bool(self.shell.cfg.get("taskbarFloating", True))
-        centered = bool(self.shell.cfg.get("taskbarCentered", True))
-        self.left_spacer.setVisible(centered)
-        if floating:
-            margin_x = 18
-            h = 60
-            self.setGeometry(geo.x() + margin_x, geo.y() + geo.height() - h - 12, geo.width() - margin_x * 2, h)
-        else:
-            h = 56
-            self.setGeometry(geo.x(), geo.y() + geo.height() - h, geo.width(), h)
+        self.setGeometry(geo.x(), geo.y() + geo.height() - 50, geo.width(), 50)
         enable_x11_blur(int(self.winId()))
         self.update()
 
-    def refresh_clock(self):
+    def refresh_windows_and_clock(self):
         now = datetime.now()
-        self.btn_tray.setText(f"Wi-Fi  •  🔊  •  {now.strftime('%H:%M  %m/%d/%Y')}")
+        self.lbl_clock.setText(now.strftime("%I:%M %p\n%m/%d/%Y").lstrip("0"))
+
+        while self.running_box.count():
+            it = self.running_box.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+
+        for w in list_open_windows()[:6]:
+            b = QPushButton(w["title"][:18])
+            b.setIcon(get_icon(w["class"]))
+            b.setIconSize(QSize(18, 18))
+            b.setFixedHeight(38)
+            b.setStyleSheet(
+                "QPushButton { background: rgba(59,130,246,0.28); border: 1px solid rgba(165,225,255,0.48); border-radius: 8px; color: #ffffff; padding: 0 10px; font-size: 11px; font-weight: 600; }"
+                "QPushButton:hover { background: rgba(59,130,246,0.48); }"
+            )
+            b.clicked.connect(lambda _=False, wid=w["id"]: activate_window(wid))
+            self.running_box.addWidget(b)
 
     def paintEvent(self, event):
         p = QPainter(self)
         screen = QApplication.primaryScreen().geometry()
-        floating = bool(self.shell.cfg.get("taskbarFloating", True))
-        paint_liquid_glass_rect(
-            p,
-            QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5),
-            self.shell.cfg,
-            screen_geo=screen,
-            global_pos=self.pos(),
-            radius=20 if floating else 0,
-        )
+        paint_liquid_glass_rect(p, QRectF(self.rect()), self.shell.cfg, screen_geo=screen, global_pos=self.pos(), radius=0, opacity_override=0.68)
 
 
 class AeroShell:
     def __init__(self):
         self.cfg = load_config()
         self.desktop = DesktopWindow(self)
-        self.taskbar = LiquidTaskbar(self)
-        self.start_menu = StartMenuPopup(self)
-        self.control_center = ControlCenterPopup(self)
+        self.superbar = Win7Superbar(self)
+        self.start_menu = Win7StartMenu(self)
 
         self.desktop.show()
-        self.taskbar.show()
+        self.superbar.show()
 
         self.timer = QTimer()
         self.timer.timeout.connect(self._tick)
@@ -547,54 +498,27 @@ class AeroShell:
 
     def _tick(self):
         self.desktop.refresh_telemetry()
-        self.taskbar.refresh_clock()
+        self.superbar.refresh_windows_and_clock()
 
     def reload(self):
         self.cfg = load_config()
         self.desktop.apply_config()
-        self.taskbar.apply_config()
+        self.superbar.apply_config()
         self.start_menu.update()
-        self.control_center.update()
-
-    def update_cfg(self, patch: dict):
-        self.cfg.update(patch)
-        save_config(self.cfg)
-        self.reload()
-
-    def toggle_dark_mode(self):
-        self.update_cfg({"darkMode": not self.cfg.get("darkMode", True)})
-
-    def cycle_preset(self):
-        names = list(PRESETS.keys())
-        cur = self.cfg.get("preset", names[0])
-        nxt = names[(names.index(cur) + 1) % len(names)] if cur in names else names[0]
-        self.update_cfg(dict(PRESETS[nxt]))
 
     def toggle_start_menu(self):
         if self.start_menu.isVisible():
             self.start_menu.hide()
             return
-        tb = self.taskbar.geometry()
-        x = tb.x() + (tb.width() - self.start_menu.width()) // 2
-        y = tb.y() - self.start_menu.height() - 12
-        self.start_menu.move(x, y)
+        tb = self.superbar.geometry()
+        self.start_menu.move(6, tb.y() - self.start_menu.height() - 4)
         self.start_menu.show()
-
-    def toggle_control_center(self):
-        if self.control_center.isVisible():
-            self.control_center.hide()
-            return
-        tb = self.taskbar.geometry()
-        x = tb.x() + tb.width() - self.control_center.width()
-        y = tb.y() - self.control_center.height() - 12
-        self.control_center.move(x, y)
-        self.control_center.show()
 
 
 def main():
     Path("/tmp/aeroos-shell.pid").write_text(str(os.getpid()), encoding="utf-8")
     app = QApplication(sys.argv)
-    QIcon.setThemeName("Papirus-Dark")
+    init_icon_theme()
     app.setApplicationName("AeroOS Liquid Shell")
     shell = AeroShell()
 
