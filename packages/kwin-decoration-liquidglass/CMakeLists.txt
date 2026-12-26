@@ -33,4 +33,4 @@ target_link_libraries(kwin_liquidglass
         KDecoration3::KDecoration
 )
 
-install(TARGETS kwin_liquidglass DESTINATION ${KDE_INSTALL_PLUGINDIR}/org.kde.kdecoration3)
+install(TARGETS kwin_liquidglass DESTINATION ${KDE_INSTALL_QTPLUGINDIR}/org.kde.kdecoration3)

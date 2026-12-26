@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-WORK_DIR="/tmp/aeroos-build"
+WORK_DIR="/var/cache/aeroos-debootstrap/build"
 ROOTFS="$WORK_DIR/rootfs"
 ISO_DIR="$WORK_DIR/iso"
 DEBS_DIR="/workspace/dist/debs"

@@ -22,20 +22,16 @@ from PyQt6.QtWidgets import (
 )
 
 from glass_config import PRESETS, load_config, save_config
-from glass_renderer import enable_x11_blur, paint_liquid_glass_rect
+from glass_widgets import GlassWindow
 
 
-class GlassStudioWindow(QWidget):
+class GlassStudioWindow(GlassWindow):
     def __init__(self):
-        super().__init__()
-        self.cfg = load_config()
-        self.setWindowTitle("Aero Glass Studio")
-        self.resize(960, 640)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        super().__init__("Aero Glass Studio", width=940, height=620, opacity=0.74)
 
-        root = QHBoxLayout(self)
-        root.setContentsMargins(20, 20, 20, 20)
+        root = QHBoxLayout()
         root.setSpacing(20)
+        self.body_layout.addLayout(root, 1)
 
         # Sidebar
         sidebar = QVBoxLayout()
@@ -232,24 +228,6 @@ class GlassStudioWindow(QWidget):
         lay.addWidget(btn_upd)
         lay.addStretch()
         return w
-
-    def showEvent(self, event):
-        enable_x11_blur(int(self.winId()))
-        super().showEvent(event)
-
-    def paintEvent(self, event):
-        p = QPainter(self)
-        screen = QApplication.primaryScreen().geometry()
-        paint_liquid_glass_rect(
-            p,
-            QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5),
-            self.cfg,
-            screen_geo=screen,
-            global_pos=self.pos(),
-            radius=20,
-            opacity_override=0.76,
-        )
-
 
 def main():
     app = QApplication(sys.argv)

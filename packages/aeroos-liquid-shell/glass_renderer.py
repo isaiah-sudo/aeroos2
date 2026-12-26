@@ -1,9 +1,9 @@
 """Dual-layer Liquid Glass renderer: KWin X11 blur + live-sampled Gaussian frosted backdrop."""
 import os
 from functools import lru_cache
-from PIL import Image, ImageFilter
+from PIL import Image, ImageEnhance, ImageFilter
 from PyQt6.QtCore import QRect, QRectF, Qt
-from PyQt6.QtGui import QBrush, QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PyQt6.QtGui import QBrush, QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen
 
 try:
     from Xlib import display as xdisplay, Xatom
@@ -33,8 +33,9 @@ def _blurred_wallpaper_qimage(path: str, width: int, height: int, blur_radius: i
         img = Image.new("RGB", (max(1, width), max(1, height)), (18, 28, 48))
     else:
         img = Image.open(path).convert("RGB").resize((max(1, width), max(1, height)), Image.Resampling.BILINEAR)
+    img = ImageEnhance.Color(img).enhance(1.35)
     if blur_radius > 0:
-        img = img.filter(ImageFilter.GaussianBlur(radius=max(2, blur_radius // 2)))
+        img = img.filter(ImageFilter.GaussianBlur(radius=max(4, blur_radius // 2)))
     data = img.tobytes("raw", "RGB")
     qimg = QImage(data, img.width, img.height, img.width * 3, QImage.Format.Format_RGB888)
     return qimg.copy()
@@ -51,7 +52,7 @@ def paint_liquid_glass_rect(
 ) -> None:
     """Paint an authentic iOS 26-inspired Liquid Glass surface with frosted backdrop, tint, and specular rim."""
     painter.save()
-    painter.setRenderHint(QPainter::Antialiasing if hasattr(QPainter, "Antialiasing") else QPainter.RenderHint.Antialiasing, True)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
     r = float(cfg.get("cornerRadius", 18) if radius is None else radius)
     path = QPainterPath()
@@ -62,7 +63,7 @@ def paint_liquid_glass_rect(
 
     painter.setClipPath(path)
 
-    # 1. Sampled Gaussian-blurred wallpaper backdrop (ensures rich frosted glass even without GPU blur)
+    # 1. Sampled Gaussian-blurred wallpaper backdrop
     if screen_geo is not None and global_pos is not None:
         bg = _blurred_wallpaper_qimage(
             cfg.get("wallpaper", ""),
@@ -84,11 +85,12 @@ def paint_liquid_glass_rect(
     tint.setAlphaF(max(0.15, min(0.92, alpha)))
     painter.fillRect(rect, tint)
 
-    # 3. Subtle top-to-bottom refractive sheen
+    # 3. Multi-stop iOS 26 refractive sheen & bottom caustic bounce
     sheen = QLinearGradient(rect.topLeft(), rect.bottomLeft())
-    sheen.setColorAt(0.0, QColor(255, 255, 255, 42))
-    sheen.setColorAt(0.35, QColor(255, 255, 255, 10))
-    sheen.setColorAt(1.0, QColor(0, 0, 0, 22))
+    sheen.setColorAt(0.0, QColor(255, 255, 255, 52))
+    sheen.setColorAt(0.30, QColor(255, 255, 255, 14))
+    sheen.setColorAt(0.75, QColor(0, 0, 0, 12))
+    sheen.setColorAt(1.0, QColor(120, 200, 255, 26))
     painter.fillRect(rect, sheen)
 
     painter.setClipping(False)
@@ -97,10 +99,10 @@ def paint_liquid_glass_rect(
     rim = float(cfg.get("rimIntensity", 0.72))
     if rim > 0.01:
         rim_grad = QLinearGradient(rect.topLeft(), rect.bottomRight())
-        rim_grad.setColorAt(0.0, QColor(255, 255, 255, int(175 * rim)))
-        rim_grad.setColorAt(0.45, QColor(165, 225, 255, int(115 * rim)))
-        rim_grad.setColorAt(1.0, QColor(255, 255, 255, int(55 * rim)))
-        painter.setPen(QPen(QBrush(rim_grad), 1.3))
+        rim_grad.setColorAt(0.0, QColor(255, 255, 255, int(195 * rim)))
+        rim_grad.setColorAt(0.45, QColor(165, 225, 255, int(130 * rim)))
+        rim_grad.setColorAt(1.0, QColor(255, 255, 255, int(65 * rim)))
+        painter.setPen(QPen(QBrush(rim_grad), 1.4))
         painter.setBrush(Qt.BrushStyle.NoBrush)
         painter.drawPath(path)
 

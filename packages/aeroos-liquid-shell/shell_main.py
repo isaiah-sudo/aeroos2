@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QSlider,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -99,24 +100,26 @@ class DesktopWindow(QWidget):
             ("Terminal", "utilities-terminal", ["qterminal"]),
         ]
         for label, icon_name, cmd in desktop_items:
-            btn = QPushButton(label)
+            btn = QToolButton()
+            btn.setText(label)
+            btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             btn.setIcon(QIcon.fromTheme(icon_name))
-            btn.setIconSize(QSize(38, 38))
-            btn.setFixedSize(112, 82)
+            btn.setIconSize(QSize(42, 42))
+            btn.setFixedSize(102, 90)
             btn.setStyleSheet(
                 """
-                QPushButton {
+                QToolButton {
                     background: rgba(255,255,255,0.06);
                     border: 1px solid rgba(255,255,255,0.14);
-                    border-radius: 14px;
+                    border-radius: 16px;
                     color: #f8fafc;
                     font-size: 11px;
                     font-weight: 600;
-                    padding: 6px;
+                    padding: 8px 4px;
                 }
-                QPushButton:hover {
+                QToolButton:hover {
                     background: rgba(255,255,255,0.18);
-                    border-color: rgba(165,225,255,0.55);
+                    border-color: rgba(165,225,255,0.60);
                 }
                 """
             )
@@ -239,23 +242,26 @@ class StartMenuPopup(QWidget):
         self.grid.setSpacing(12)
         self.app_buttons = []
         for idx, (name, icon_name, cmd) in enumerate(PINNED_APPS):
-            b = QPushButton(name)
+            b = QToolButton()
+            b.setText(name)
+            b.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
             b.setIcon(QIcon.fromTheme(icon_name))
-            b.setIconSize(QSize(32, 32))
-            b.setFixedSize(118, 78)
+            b.setIconSize(QSize(36, 36))
+            b.setFixedSize(116, 86)
             b.setStyleSheet(
                 """
-                QPushButton {
+                QToolButton {
                     background: rgba(255,255,255,0.08);
-                    border: 1px solid rgba(255,255,255,0.14);
-                    border-radius: 14px;
+                    border: 1px solid rgba(255,255,255,0.16);
+                    border-radius: 16px;
                     color: #f8fafc;
                     font-size: 12px;
                     font-weight: 600;
+                    padding: 8px 4px;
                 }
-                QPushButton:hover {
-                    background: rgba(59,130,246,0.35);
-                    border-color: rgba(165,225,255,0.65);
+                QToolButton:hover {
+                    background: rgba(59,130,246,0.38);
+                    border-color: rgba(165,225,255,0.70);
                 }
                 """
             )
@@ -588,13 +594,12 @@ class AeroShell:
 def main():
     Path("/tmp/aeroos-shell.pid").write_text(str(os.getpid()), encoding="utf-8")
     app = QApplication(sys.argv)
+    QIcon.setThemeName("Papirus-Dark")
     app.setApplicationName("AeroOS Liquid Shell")
     shell = AeroShell()
 
-    def handle_sigusr1(_signum, _frame):
-        QTimer.singleShot(0, shell.reload)
-
-    signal.signal(signal.SIGUSR1, handle_sigusr1)
+    signal.signal(signal.SIGUSR1, lambda _s, _f: QTimer.singleShot(0, shell.reload))
+    signal.signal(signal.SIGUSR2, lambda _s, _f: QTimer.singleShot(0, shell.toggle_start_menu))
     sys.exit(app.exec())
 
 

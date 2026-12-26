@@ -23,36 +23,23 @@ from PyQt6.QtWidgets import (
 sys.path.insert(0, "/opt/aeroos/shell")
 try:
     from glass_config import PRESETS, load_config
-    from glass_renderer import enable_x11_blur, paint_liquid_glass_rect
+    from glass_widgets import GlassWindow
 except Exception:
     PRESETS = {"Crystal Aurora": {"preset": "Crystal Aurora"}}
-    def load_config():
-        return {"tintColor": "#16223c", "glassOpacity": 0.65, "blurRadius": 28, "cornerRadius": 20, "rimIntensity": 0.72}
-    def enable_x11_blur(_):
-        pass
-    def paint_liquid_glass_rect(*_a, **_kw):
-        pass
+    GlassWindow = QWidget
 
 
-class OOBEWindow(QWidget):
+class OOBEWindow(GlassWindow):
     def __init__(self, demo=False):
-        super().__init__()
+        super().__init__("Welcome to AeroOS 2", width=840, height=560, opacity=0.78)
         self.demo = demo
-        self.cfg = load_config()
-        self.setWindowTitle("Welcome to AeroOS 2")
-        self.resize(860, 580)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-
-        root = QVBoxLayout(self)
-        root.setContentsMargins(36, 32, 36, 32)
-        root.setSpacing(18)
 
         self.stack = QStackedWidget()
         self.stack.addWidget(self._page_welcome())
         self.stack.addWidget(self._page_account())
         self.stack.addWidget(self._page_glass())
         self.stack.addWidget(self._page_ready())
-        root.addWidget(self.stack, 1)
+        self.body_layout.addWidget(self.stack, 1)
 
     def _btn(self, text, primary=True):
         b = QPushButton(text)
@@ -167,16 +154,6 @@ class OOBEWindow(QWidget):
             (cfg_dir / "glass.json").write_text(json.dumps(preset, indent=2), encoding="utf-8")
             Path("/var/lib/aeroos/oobe-pending").unlink(missing_ok=True)
         self.close()
-
-    def showEvent(self, event):
-        enable_x11_blur(int(self.winId()))
-        super().showEvent(event)
-
-    def paintEvent(self, event):
-        p = QPainter(self)
-        screen = QApplication.primaryScreen().geometry()
-        paint_liquid_glass_rect(p, QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), self.cfg, screen_geo=screen, global_pos=self.pos(), radius=24, opacity_override=0.80)
-
 
 def main():
     app = QApplication(sys.argv)

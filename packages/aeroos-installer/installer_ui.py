@@ -26,14 +26,9 @@ from PyQt6.QtWidgets import (
 sys.path.insert(0, "/opt/aeroos/shell")
 try:
     from glass_config import load_config
-    from glass_renderer import enable_x11_blur, paint_liquid_glass_rect
+    from glass_widgets import GlassWindow
 except Exception:
-    def load_config():
-        return {"tintColor": "#16223c", "glassOpacity": 0.65, "blurRadius": 28, "cornerRadius": 20, "rimIntensity": 0.72}
-    def enable_x11_blur(_):
-        pass
-    def paint_liquid_glass_rect(*_a, **_kw):
-        pass
+    GlassWindow = QWidget
 
 
 def detect_disks():
@@ -155,32 +150,24 @@ class InstallWorker(QThread):
             self.finished_ok.emit(False, str(exc))
 
 
-class InstallerWindow(QWidget):
+class InstallerWindow(GlassWindow):
     def __init__(self):
-        super().__init__()
-        self.cfg = load_config()
-        self.setWindowTitle("Install AeroOS 2")
-        self.resize(820, 560)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        super().__init__("Install AeroOS 2", width=820, height=540, opacity=0.78)
 
         self.disks = detect_disks()
         self.selected_disk = self.disks[0][0]
         self.install_mode = "oem"
 
-        root = QVBoxLayout(self)
-        root.setContentsMargins(28, 24, 28, 24)
-        root.setSpacing(16)
-
         hdr = QLabel("❖  AeroOS 2 Setup")
         hdr.setStyleSheet("color: #ffffff; font-size: 22px; font-weight: 800; background: transparent;")
-        root.addWidget(hdr)
+        self.body_layout.addWidget(hdr)
 
         self.stack = QStackedWidget()
         self.stack.addWidget(self._page_welcome())
         self.stack.addWidget(self._page_disk())
         self.stack.addWidget(self._page_progress())
         self.stack.addWidget(self._page_done())
-        root.addWidget(self.stack, 1)
+        self.body_layout.addWidget(self.stack, 1)
 
     def _btn_style(self, primary=False):
         bg = "#3b82f6" if primary else "rgba(255,255,255,0.12)"
@@ -305,16 +292,6 @@ class InstallerWindow(QWidget):
     def _on_done(self, ok: bool, msg: str):
         self.lbl_done.setText("AeroOS 2 Installed Successfully!" if ok else f"Install Error: {msg}")
         self.stack.setCurrentIndex(3)
-
-    def showEvent(self, event):
-        enable_x11_blur(int(self.winId()))
-        super().showEvent(event)
-
-    def paintEvent(self, event):
-        p = QPainter(self)
-        screen = QApplication.primaryScreen().geometry()
-        paint_liquid_glass_rect(p, QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), self.cfg, screen_geo=screen, global_pos=self.pos(), radius=20, opacity_override=0.80)
-
 
 def main():
     app = QApplication(sys.argv)
