@@ -1,0 +1,26 @@
+services:
+  builder:
+    build:
+      context: .
+      dockerfile: Dockerfile.builder
+    privileged: true
+    volumes:
+      - .:/workspace
+      - aeroos_apt_cache:/var/cache/aeroos-apt
+      - aeroos_debootstrap_cache:/var/cache/aeroos-debootstrap
+    working_dir: /workspace
+    command: bash /workspace/iso/build-iso.sh
+
+  preview:
+    build:
+      context: .
+      dockerfile: Dockerfile.preview
+    privileged: true
+    volumes:
+      - .:/workspace
+    working_dir: /workspace
+    command: bash /workspace/tests/test-desktop-render.sh
+
+volumes:
+  aeroos_apt_cache:
+  aeroos_debootstrap_cache:

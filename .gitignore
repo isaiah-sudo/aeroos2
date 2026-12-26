@@ -1,0 +1,12 @@
+# Build outputs & caches
+dist/*.iso
+dist/*.iso.sha256
+dist/debs/*.deb
+build/
+tmp/
+*.qcow2
+*.squashfs
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

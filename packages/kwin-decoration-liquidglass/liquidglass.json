@@ -1,0 +1,17 @@
+{
+    "KPlugin": {
+        "Id": "org.aeroos.liquidglass",
+        "Name": "AeroOS Liquid Glass",
+        "Description": "iOS 26-inspired refractive Liquid Glass window decoration for AeroOS 2",
+        "Authors": [
+            {
+                "Name": "AeroOS Project"
+            }
+        ],
+        "Version": "2.0.0"
+    },
+    "org.kde.kdecoration3": {
+        "blur": true,
+        "recommendedBorderSize": "None"
+    }
+}
